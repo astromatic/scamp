@@ -248,6 +248,8 @@ URL_FILE *url_fopen(const char *url, double timeout)
   file->curl = curl_easy_init();
 
   curl_easy_setopt(file->curl, CURLOPT_URL, url);
+  curl_easy_setopt(file->curl, CURLOPT_USERAGENT,
+                   PACKAGE_NAME "/" PACKAGE_VERSION);
   curl_easy_setopt(file->curl, CURLOPT_WRITEDATA, file);
   curl_easy_setopt(file->curl, CURLOPT_VERBOSE, 0L);
   curl_easy_setopt(file->curl, CURLOPT_FOLLOWLOCATION, 1L);
