@@ -22,7 +22,7 @@ Obtaining SCAMP
 
 For Linux users, the simplest way to have SCAMP up and running is
 to install the standard binary package the comes with your Linux
-distribution. Run, e.g., "apt-get scamp" (on Debian) or "dnf install scamp"
+distribution. Run, e.g., "apt-get install scamp" (on Debian) or "dnf install scamp"
 (Fedora) and SCAMP, as well as all its dependencies, will
 automatically be installed. If you decided to install the package this
 way you may skip the following and move straight to the next section.
@@ -38,22 +38,81 @@ Software requirements
 =====================
 
 SCAMP has been developed on GNU/Linux machines and should compile
-on any POSIX-compliant system (this includes Apple OS X and Cygwin
-on Microsoft Windows, at the price of some difficulties with the
+on any POSIX-compliant system (this includes macOS, see below, and
+Cygwin on Microsoft Windows, at the price of some difficulties with the
 configuration), provided that the development packages of the
 following libraries have been installed:
 
-* ATLAS V3.6 and above, or OpenBLAS with LAPACKe [2],
+* ATLAS V3.6 and above, or OpenBLAS with LAPACKe [1],
 
-* FFTw V3.0 and above [3],
+* FFTw V3.0 and above [2],
+
+* cURL (libcurl), for querying reference catalogues on the web,
 
 * PLPlot V5.9 and above.
 
-On Fedora/Redhat distributions for instance, the development packages
-above are available as "atlas-devel", "fftw-devel" and "plplot-devel".
-PLPlot is only required for producing diagnostic plots. Note that
+PLPlot is only required for producing diagnostic plots (use the
+"--disable-plplot" configure option to build without it). Note that
 ATLAS/OpenBLAS and FFTw are not necessary if SCAMP is linked with
-Intel's MKL (Math Kernel Library) library.
+Intel's MKL (Math Kernel Library) library. Building from the GitHub
+sources also requires the GNU autotools ("autoconf", "automake",
+"libtool") and "pkg-config". Running the test suite ("make check")
+requires Python 3 with the "numpy" and "astropy" modules.
+
+On Fedora, the packages are, for instance:
+
+   $ sudo dnf install autoconf automake libtool pkgconf-pkg-config \
+       atlas-devel fftw-devel libcurl-devel plplot-devel
+
+On Red Hat Enterprise Linux 9 and its clones (e.g., AlmaLinux or Rocky
+Linux), the same packages are available after enabling the EPEL and
+CRB repositories:
+
+   $ sudo dnf install epel-release
+   $ sudo dnf config-manager --set-enabled crb
+
+Version 10 of these distributions provides neither ATLAS nor PLPlot;
+use "openblas-devel lapack-devel" instead of "atlas-devel", and omit
+"plplot-devel".
+
+On Debian/Ubuntu distributions:
+
+   $ sudo apt-get install autoconf automake libtool pkg-config \
+       libopenblas-dev liblapacke-dev libfftw3-dev \
+       libcurl4-openssl-dev libplplot-dev
+
+(up to Debian 12 and Ubuntu 24.04, "libatlas-base-dev" may be used
+instead of "libopenblas-dev" and "liblapacke-dev", see [1]; ATLAS is
+no longer packaged in Debian 13 and Ubuntu 26.04).
+
+On openSUSE (Tumbleweed):
+
+   $ sudo zypper install autoconf automake libtool pkgconf-pkg-config \
+       libopenblas_pthreads-devel lapacke-devel fftw3-devel \
+       fftw3-threads-devel libcurl-devel
+
+On Arch Linux:
+
+   $ sudo pacman -S autoconf automake libtool pkgconf \
+       openblas lapacke fftw curl
+
+PLPlot is not part of the standard openSUSE and Arch Linux
+repositories; without it, "configure" deactivates the diagnostic
+plots.
+
+On macOS, the libraries are best installed with Homebrew
+(https://brew.sh), after installing Apple's command line tools:
+
+   $ xcode-select --install
+   $ brew install autoconf automake libtool pkg-config \
+       fftw openblas plplot
+
+Homebrew's "imagemagick" package is optional; it provides the
+"convert" command used for anti-aliasing the diagnostic plots
+("CHECKPLOT_ANTIALIAS Y"). ATLAS and MKL are not available on
+macOS, and Apple's Accelerate framework is not supported: SCAMP uses
+OpenBLAS there. No configure options are needed, as the Homebrew
+libraries are located automatically through "pkg-config".
 
 
 Installation
@@ -76,32 +135,48 @@ may be listed with the "--help" option:
 
    $ ./configure --help
 
-No options are required for compiling with the default GNU C compiler
-("gcc") if all the required libraries are installed at their default
-locations:
+No options are required for compiling with the default C compiler
+("gcc" on Linux, "clang" on macOS) if all the required libraries are
+installed at their default locations (or, on macOS, with Homebrew):
 
    $ ./configure
 
-Compared to "gcc" and the librairies above, the combination of the
-Intel compiler ("icc" or "icx") and the MKL (Math Kernel Library)
+Compared to the libraries above, the MKL (Math Kernel Library)
 libraries can give the SCAMP executable a significant boost in
-performance, thanks to better vectorized code, and reduced memory
-usage. If "icc" (or "icx") and the MKL (Math Kernel Library) are
-installed on your system [4], you can take advantage of those using
-instead
+performance, possibly in combination with the Intel compiler ("icx"
+or "icc"), thanks to better vectorized code, and reduced memory
+usage. If the MKL is installed on your system [3], you can take
+advantage of it using instead
 
    $ ./configure --enable-mkl
 
+With "--enable-mkl", "configure" picks the Intel compiler if it is
+found, and the default C compiler otherwise. On x86_64 Linux, the MKL
+can also be used with "gcc"; to select "gcc" while an Intel compiler
+is installed, run
+
+   $ ./configure --enable-mkl CC=gcc
+
+The MKL is found through the "MKLROOT" environment variable (set,
+e.g., by Intel's "setvars.sh" script) or at the standard locations of
+the Linux distribution packages; an alternative path can be given with
+the "--with-mkl-dir" option.
+
 Additionally, if the SCAMP binary is to be run on a different
-machine that does not have "icc" (or "icx") and the MKL installed
-(e.g., a cluster computing node), you must configure a partially
-statically linked executable using
+machine that does not have the MKL installed (e.g., a cluster
+computing node), you must configure a partially statically linked
+executable using
 
    $ ./configure --enable-mkl --enable-auto-flags --enable-best-link
 
 In all cases, SCAMP can now be compiled with
 
    $ make -j
+
+and the result can be checked by running the test suite in the
+source directory:
+
+   $ make check
 
 An "src/scamp" executable is created. For system-wide installation,
 run the usual
@@ -117,9 +192,7 @@ typing in your shell:
 making a freshly installed executable accessible in the execution
 path).
 
-[1] Mac OS X ".dmg" packages should be available soon.
-
-[2] By default, "configure" uses ATLAS if it is usable and falls back
+[1] By default, "configure" uses ATLAS if it is usable and falls back
     to OpenBLAS otherwise. Use "--enable-atlas" or "--enable-openblas"
     to force one of them. Use the "--with-atlas-libdir" and/or
     "--with-atlas-incdir" options (or "--with-openblas-libdir" and
@@ -127,9 +200,16 @@ path).
     the library and include paths if the files are installed at unusual
     locations.
 
-[3] Make sure that FFTw has been compiled with "configure"
+    On Debian/Ubuntu, "cblas.h" is managed by "update-alternatives"
+    and may point to another library than ATLAS; in this case,
+    "configure" falls back to OpenBLAS. To use ATLAS, point the
+    "cblas.h" alternative to ATLAS, or use "--with-atlas-incdir".
+
+[2] Make sure that FFTw has been compiled with "configure"
     options "--enable-threads --enable-float".
 
-[4] The Linux versions of the Intel compiler and MKL (Math
+[3] The Linux versions of the Intel compiler and MKL (Math
     Kernel Library) are now available for free on Intel's website.
+    Many Linux distributions also provide the MKL as a package
+    (e.g., "libmkl-dev" on Debian/Ubuntu).
 
