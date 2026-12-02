@@ -40,26 +40,18 @@ AC_CONFIG_AUX_DIR(autoconf)
 AC_CONFIG_SRCDIR(src/makeit.c)
 AC_CONFIG_HEADERS(config.h)
 AM_INIT_AUTOMAKE
+AC_CANONICAL_HOST
+# Dates (in the C locale, as needed for package changelogs); the RFC 2822
+# format is spelled out because "date -R" is not supported by BSD/macOS date
 date=`date +%Y-%m-%d`
-date1=`date -R`
-date2=`date +"%a %b %d %Y"`
-date3=`date +"%B %Y"`
+date1=`LC_ALL=C date +"%a, %d %b %Y %H:%M:%S %z"`
+date2=`LC_ALL=C date +"%a %b %d %Y"`
+date3=`LC_ALL=C date +"%B %Y"`
 AC_DEFINE_UNQUOTED(DATE, "$date", [Archive creation date])
 AC_SUBST(PACKAGER, "AstrOmatic")
 AC_SUBST(DATE1, "$date1")
 AC_SUBST(DATE2, "$date2")
 AC_SUBST(DATE3, "$date3")
-
-# Include macros
-sinclude(acx_atlas.m4)
-sinclude(acx_openblas.m4)
-sinclude(acx_curl.m4)
-sinclude(acx_fftw.m4)
-sinclude(acx_mkl.m4)
-sinclude(acx_plplot.m4)
-sinclude(acx_prog_cc_optim.m4)
-sinclude(acx_pthread.m4)
-sinclude(acx_urbi_resolve_dir.m4)
 
 # Provide a special option for setting the package release number
 AC_ARG_WITH(release,
@@ -80,42 +72,44 @@ AC_MSG_CHECKING([if compilation flags are set automatically])
 AC_ARG_ENABLE(auto-flags,
 	[AS_HELP_STRING([--enable-auto-flags],
 	[Let the configure script choose the compilation flags (default = no)])],
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_auto_flags="no"])
+AC_MSG_RESULT([$enable_auto_flags])
 
 # Provide special option for the Linux Intel C "classic" compiler
 AC_MSG_CHECKING([whether the classic INTEL compiler is enabled])
 AC_ARG_ENABLE(icc,
 	[AS_HELP_STRING([--enable-icc],
 	[Use the Intel compiler (default = no)])],
-        CC="icc"
-        enable_iccx="yes"
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_icc="no"])
+AC_MSG_RESULT([$enable_icc])
+AS_IF([test "x$enable_icc" = xyes], [CC="icc"])
 
 # Provide special option for the Linux Intel OneAPI C compiler
 AC_MSG_CHECKING([whether the INTEL compiler is enabled])
 AC_ARG_ENABLE(icx,
 	[AS_HELP_STRING([--enable-icx],
 	[Use the Intel compiler (default = no)])],
-        CC="icx"
-        enable_iccx="yes"
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_icx="no"])
+AC_MSG_RESULT([$enable_icx])
+AS_IF([test "x$enable_icx" = xyes], [CC="icx"])
 
 # Provide special options for INTEL MKL
-# We use icc if available, if not Intel OneAPI's icx
+# Unless a compiler was chosen (CC=..., --enable-icc or --enable-icx), we use
+# Intel OneAPI's icx if available, if not the classic icc, if not cc
 # (we don't use AC_PROG_CC as it does not play nice
 # in a conditional block)
 AC_MSG_CHECKING([whether INTEL's MKL is enabled])
 AC_ARG_ENABLE(mkl,
 	[AS_HELP_STRING([--enable-mkl],
 	[Use INTEL's MKL for solvers and FFTs (default = no)])],
-	    AC_MSG_RESULT([yes])
-        CC=""
-        [AC_CHECK_PROGS(CC, [icc icx cc])]
-        enable_iccx="yes",
-	AC_MSG_RESULT([no]))
+	[], [enable_mkl="no"])
+AC_MSG_RESULT([$enable_mkl])
+AS_IF([test "x$enable_mkl" = xyes && test "x$CC" = x],
+	[AC_CHECK_PROGS(CC, [icx icc cc])])
+
+# Flag the INTEL compilers, however they were selected
+acx_cc_name=`echo "$CC" | sed 's/ .*//;s|.*/||'`
+AS_CASE([$acx_cc_name], [icc|icx], [enable_iccx="yes"], [enable_iccx="no"])
 
 # Checks for programs.
 AC_LANG(C)
@@ -164,6 +158,13 @@ AC_SYS_LARGEFILE
 AC_FUNC_FSEEKO
 
 # Provide special options for ATLAS
+AC_MSG_CHECKING([whether ATLAS is enabled])
+AC_ARG_ENABLE(atlas,
+	[AS_HELP_STRING([--enable-atlas],
+	[Use the ATLAS library for linear algebra (default = auto: ATLAS if \
+usable, otherwise OpenBLAS)])],
+	[], [enable_atlas="auto"])
+AC_MSG_RESULT([$enable_atlas])
 AC_ARG_WITH(atlas-libdir,
 	[AS_HELP_STRING([--with-atlas-libdir=<ATLAS library path>],
 	[Provide an alternative path to the ATLAS library])])
@@ -196,9 +197,18 @@ AC_ARG_WITH(mkl-dir,
 AC_MSG_CHECKING([whether OpenBLAS is enabled])
 AC_ARG_ENABLE(openblas,
 	[AS_HELP_STRING([--enable-openblas],
-	[Use the OpenBLAS library instead of ATLAS (default = no)])],
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[Use the OpenBLAS library for linear algebra (default = auto: ATLAS \
+if usable, otherwise OpenBLAS)])],
+	[], [enable_openblas="auto"])
+AC_MSG_RESULT([$enable_openblas])
+# Homebrew installs OpenBLAS "keg-only", out of pkg-config's default path
+AS_CASE([$host_os], [darwin*], [
+  acx_brew_prefix=`brew --prefix 2>/dev/null`
+  acx_brew_pcdir="$acx_brew_prefix/opt/openblas/lib/pkgconfig"
+  if test "x$acx_brew_prefix" != x && test -d "$acx_brew_pcdir"; then
+    PKG_CONFIG_PATH="${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$acx_brew_pcdir"
+    export PKG_CONFIG_PATH
+  fi])
 AC_ARG_WITH(openblas-libdir,
 	[AS_HELP_STRING([--with-openblas-libdir=<OpenBLAS library path>],
 	[Provide an alternative path to the OpenBLAS library])])
@@ -211,8 +221,8 @@ AC_MSG_CHECKING([whether PLPlot is enabled])
 AC_ARG_ENABLE(plplot,
 	[AS_HELP_STRING([--enable-plplot],
 	[Use the PLPlot library (default = yes)])],
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_plplot="yes"])
+AC_MSG_RESULT([$enable_plplot])
 AC_ARG_WITH(plplot-libdir,
 	[AS_HELP_STRING([--with-plplot-libdir=<PLPlot library path>],
 	[Provide an alternative path to the PLPlot library])])
@@ -250,8 +260,8 @@ AC_MSG_CHECKING([for profiler mode])
 AC_ARG_ENABLE(profiling,
 	[AS_HELP_STRING([--enable-profiling],
 	[Enable special mode for profiling (default = no)])],
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_profiling="no"])
+AC_MSG_RESULT([$enable_profiling])
 
 # Enable linking options for making the executable as portable as possible.
 AC_MSG_CHECKING([best linking option])
@@ -259,8 +269,15 @@ AC_ARG_ENABLE(best-link,
 	[AS_HELP_STRING([--enable-best-link],
 	[Choose the right combination of static and dynamic linking to make \
 the executable as portable as possible (default = no)])],
-	AC_MSG_RESULT([yes]),
-	AC_MSG_RESULT([no]))
+	[], [enable_best_link="no"])
+AC_MSG_RESULT([$enable_best_link])
+
+# Profiling and "best" (partly static) linking are mutually exclusive; this
+# must be settled before the libraries are configured (e.g., MKL)
+if test "$enable_profiling" = "yes" && test "$enable_best_link" = "yes"; then
+  AC_MSG_WARN([--enable-best-link is ignored in profiling mode])
+  enable_best_link="no"
+fi
 
 ################# Actions to complete in case of multhreading ################
 AC_DEFINE_UNQUOTED(THREADS_NMAX, $n_pthreads,[Maximum number of POSIX threads])
@@ -269,7 +286,8 @@ if test "$use_pthreads" = "yes"; then
   AC_MSG_RESULT([maximum of $n_pthreads thread(s)])
   AC_DEFINE(USE_THREADS, 1, [Triggers multhreading])
 # CC, CFLAGS and LIBS are system and compiler-dependent
-  ACX_PTHREAD
+  AX_PTHREAD([],
+    [AC_MSG_ERROR([POSIX threads not found! Try --disable-threads])])
   CC="$PTHREAD_CC"
   [AM_CFLAGS="$AM_CFLAGS $PTHREAD_CFLAGS -D_REENTRANT"]
   LIBS="$LIBS $PTHREAD_LIBS"
@@ -291,6 +309,7 @@ else
   ACX_FFTW($with_fftw_libdir, $with_fftw_incdir, $use_pthreads,yes,
     [
       [LIBS="$FFTW_LIBS $LIBS"]
+      [AM_CPPFLAGS="$AM_CPPFLAGS $FFTW_CFLAGS"]
       if test "$FFTW_WARN" != ""; then
         AC_MSG_WARN([$FFTW_WARN])
       fi
@@ -298,10 +317,53 @@ else
     AC_MSG_ERROR([$FFTW_ERROR Exiting.])
   )
 
-  if test "x$enable_openblas" = "xyes"; then
+######## Choose the linear algebra library (BLAS + LAPACK) ########
+# Explicit choices (--enable-atlas/--enable-openblas, or the corresponding
+# --with-*-dir options) are honored strictly; otherwise ATLAS is tried first
+# and OpenBLAS is used as a fallback.
+  if test "x$enable_atlas" = xyes && test "x$enable_openblas" = xyes; then
+    AC_MSG_ERROR([--enable-atlas and --enable-openblas are mutually exclusive! Exiting.])
+  fi
+  if test "x$enable_atlas" = xauto && test "x$enable_openblas" = xauto; then
+    if test "x$with_atlas_libdir$with_atlas_incdir" != x; then
+      enable_atlas="yes"
+    elif test "x$with_openblas_libdir$with_openblas_incdir" != x; then
+      enable_openblas="yes"
+    fi
+  fi
+  test "x$enable_openblas" = xyes && enable_atlas="no"
+  test "x$enable_atlas" = xyes && enable_openblas="no"
+  test "x$enable_atlas" = xauto && enable_atlas="try"
+  test "x$enable_openblas" = xauto && enable_openblas="try"
+
+  acx_linalg=""
+  ATLAS_ERROR=""
+  OPENBLAS_ERROR=""
+######### handle the ATLAS library (linear algebra: BLAS + cLAPACK) ##########
+  if test "x$enable_atlas" != xno; then
+    ACX_ATLAS($with_atlas_libdir, $with_atlas_incdir, $use_pthreads,
+      [
+        acx_linalg="ATLAS"
+        [LIBS="$ATLAS_LIBS $LIBS"]
+        if test "$ATLAS_WARN" != ""; then
+	  AC_MSG_WARN([$ATLAS_WARN])
+	fi
+      ],
+      [
+        if test "x$enable_atlas" = xyes; then
+          AC_MSG_ERROR([$ATLAS_ERROR Exiting.])
+        fi
+        if test "x$enable_openblas" != xno; then
+          AC_MSG_NOTICE([ATLAS not usable, trying OpenBLAS instead])
+        fi
+      ]
+    )
+  fi
 ######## Handle the OpenBLAS library (linear algebra: BLAS + LAPACKe) ########
+  if test "x$acx_linalg" = x && test "x$enable_openblas" != xno; then
     ACX_OPENBLAS($with_openblas_libdir, $with_openblas_incdir, $use_pthreads, no,
       [
+        acx_linalg="OpenBLAS"
         AM_CFLAGS="$AM_CFLAGS $OPENBLAS_CFLAGS "
         AM_LDFLAGS="$AM_LDFLAGS $OPENBLAS_LDFLAGS "
         LIBS="$OPENBLAS_LIBS $LIBS"
@@ -309,21 +371,20 @@ else
           AC_MSG_WARN([$OPENBLAS_WARN])
         fi
       ],
-      AC_MSG_ERROR([$OPENBLAS_ERROR Exiting.])
-    )
-
-  else
-######### handle the ATLAS library (linear algebra: BLAS + cLAPACK) ##########
-    ACX_ATLAS($with_atlas_libdir, $with_atlas_incdir, $use_pthreads,
       [
-        [LIBS="$ATLAS_LIBS $LIBS"]
-        if test "$ATLAS_WARN" != ""; then
-	  AC_MSG_WARN([$ATLAS_WARN])
-	fi
-      ],
-      AC_MSG_ERROR([$ATLAS_ERROR Exiting.])
+        if test "x$enable_openblas" = xyes; then
+          AC_MSG_ERROR([$OPENBLAS_ERROR Exiting.])
+        fi
+      ]
     )
   fi
+  if test "x$acx_linalg" = x; then
+    test "x$enable_atlas" = xno && ATLAS_ERROR="disabled."
+    test "x$enable_openblas" = xno && OPENBLAS_ERROR="disabled."
+    AC_MSG_ERROR([No usable linear algebra library found! ATLAS: $ATLAS_ERROR OpenBLAS: $OPENBLAS_ERROR Install ATLAS or OpenBLAS (with LAPACKe), or use --enable-mkl. Exiting.])
+  fi
+  AC_MSG_CHECKING([for the linear algebra library])
+  AC_MSG_RESULT([$acx_linalg])
 fi
 
 ################# handle the cURL library (HTTP queries) ##################
@@ -348,14 +409,9 @@ else
 fi
 AM_CONDITIONAL(USE_PLPLOT, test "$use_plplot" = "yes")
 
-# Compile with profiling option
+# Compile with profiling option (-pg is understood by GCC, icc and icx)
 if test "$enable_profiling" = "yes"; then
-  if test "$enable_iccx" = "yes"; then
-    AM_CFLAGS="$AM_CFLAGS -pq"
-  else
-    AM_CFLAGS="$AM_CFLAGS -pg"
-  fi
-  enable_best_link="no"
+  AM_CFLAGS="$AM_CFLAGS -pg"
 fi
 
 # "Best" linking option
@@ -376,7 +432,7 @@ AC_SUBST(AM_LDFLAGS)
 AC_MSG_RESULT([***************************************************************])
 AC_MSG_RESULT([Compile cmdline:  $CC $AM_CPPFLAGS $CPPFLAGS $AM_CFLAGS $CFLAGS])
 AC_MSG_RESULT([Link    cmdline:  $CC $AM_LDFLAGS $LDFLAGS $LIBS])
-AC_MSG_RESULT([Default XSLT URL: $xsl_url])
+AC_MSG_RESULT([Default XSLT URL: $with_xsl_url])
 AC_MSG_RESULT([***************************************************************])
 
 AC_CONFIG_FILES([
@@ -385,7 +441,6 @@ scamp.spec
 debian/Makefile
 debian/changelog
 doc/Makefile
-doc/src/conf.py
 man/Makefile
 man/scamp.1
 src/Makefile

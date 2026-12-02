@@ -532,7 +532,7 @@ static long isqrt64(int64_t v) {
     return (long) res;
 }
 
-#ifndef __BMI2__
+/* Also needed by neighbours_nest64() if BMI2 instructions are available */
 static int64_t spread_bits64(int v) {
     return (int64_t) (utab[v & 0xff])
             | ((int64_t) (utab[(v >> 8) & 0xff]) << 16)
@@ -540,6 +540,7 @@ static int64_t spread_bits64(int v) {
             | ((int64_t) (utab[(v >> 24) & 0xff]) << 48);
 }
 
+#ifndef __BMI2__
 static int64_t compress_bits64(int64_t v) {
     int64_t raw = v & 0x5555555555555555ull;
     raw |= raw >> 15;
